@@ -252,13 +252,17 @@ function renderGrid(){
 function commit(){ cur.note = $('#note').value; cur.updated = new Date().toISOString(); S.invoices[cur.no] = cur; save(); }
 
 // ---------- order parsing ----------
+function editDist(a,b){ const m=a.length,n=b.length; if(Math.abs(m-n)>2) return 9; let p=[...Array(n+1).keys()]; for(let i=1;i<=m;i++){ const c=[i]; for(let j=1;j<=n;j++) c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1)); p=c; } return p[n]; }
 function matchProduct(name){
   const n = ' ' + name.toLowerCase().replace(/&/g,' ').replace(/\s+/g,' ') + ' ';
+  const toks = n.trim().split(' ').map(t=>t.replace(/[^a-z.]/g,'')).filter(Boolean);
+  // short or dotted keywords must match exactly; longer words allow a small misreading (e.g. "avoocado")
+  const has = w => (w.length<=4 || w.includes('.')) ? toks.includes(w) || (w.includes('.') && n.includes(w)) : toks.some(t => t.includes(w) || editDist(t,w) <= Math.floor(w.length/4));
   const ordered = [...S.products].sort((a,b)=>{ const ia = MATCH_ORDER.indexOf(a.code), ib = MATCH_ORDER.indexOf(b.code); return (ia<0?99:ia)-(ib<0?99:ib); });
   for(const p of ordered){
     for(const kw of String(p.kw||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean)){
       const words = kw.replace(/&/g,' ').split(/\s+/).filter(Boolean);
-      if(words.every(w => w.length<=3 && !w.includes('.') ? new RegExp('\\b'+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b').test(n) : n.includes(w))) return p.code;
+      if(words.every(has)) return p.code;
     }
   }
   return null;
@@ -273,9 +277,10 @@ function parseOrder(text){
       const chunk = chunk0.replace(/^[\s|;,.:=-]+/,'');
       const m = chunk.match(/(\d{1,3})\s*[xX](?![a-z])/);
       // keep only the words near the end of the chunk – earlier words are chat noise
-      let name = chunk.replace(/(\d{1,3})\s*[xX](?![a-z])/,' ').replace(/[^A-Za-z&' ]/g,' ').replace(/\s+/g,' ').trim();
-      const words = name.split(' '); if(words.length>5) name = words.slice(-5).join(' ');
-      const code = matchProduct(name);
+      const all = chunk.replace(/(\d{1,3})\s*[xX](?![a-z])/,' ').replace(/[^A-Za-z' ]/g,' ').replace(/\s+/g,' ').trim().split(' ').filter(w=>w.length>1);
+      // match on the words nearest "roll" first, so chat text above the order is ignored
+      let name = '', code = null;
+      for(const k of [3,5]){ name = all.slice(-k).join(' '); code = matchProduct(name); if(code) break; }
       if(!code && !m) continue;
       out.push({ qty: m ? parseInt(m[1],10) : 0, name: (name + ' roll').trim(), code, noQty: !m });
     }

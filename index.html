@@ -290,7 +290,7 @@ function showParsed(){
   if(!parsedLines.length){ $('#parsed').innerHTML = '<div class="warn">No lines like "10 x Avocado Sushi Roll" were found. Check the text above.</div>'; $('#btnApply').disabled = true; return; }
   const opts = code => '<option value="">— skip —</option>' + S.products.map(p=>`<option value="${esc(p.code)}" ${p.code===code?'selected':''}>${esc(p.name)}</option>`).join('');
   let h = '<table><tr><th>Qty</th><th>Text in order</th><th>Product</th></tr>';
-  parsedLines.forEach((l,i)=>{ h += `<tr><td><input type="number" min="0" style="width:70px" data-i="${i}" class="pq" value="${l.qty}"></td><td>${esc(l.name)}</td><td><select data-i="${i}" class="pp">${opts(l.code)}</select>${l.code?'':' <span class="neg">not recognised</span>'}${l.noQty?' <span class="neg">quantity not read – type it in</span>':''}</td></tr>`; });
+  parsedLines.forEach((l,i)=>{ h += `<tr><td><input type="number" min="0" style="width:70px" data-i="${i}" class="pq" value="${l.qty}"></td><td>${esc(l.name)}</td><td><select data-i="${i}" class="pp">${opts(l.code)}</select>${l.code?'':' <span class="neg">not recognised</span>'}${l.noQty?' <span class="neg">quantity not read – type it in</span>':''}${l.check?' <span class="neg">check: '+esc(l.check)+'</span>':''}</td></tr>`; });
   const n = parsedLines.reduce((a,l)=>a+(l.code?l.qty:0),0);
   h += `</table><div class="muted" style="margin-top:6px">${n} rolls for ${esc($('#orderDay').selectedOptions[0]?.textContent||'')}. Check the numbers against the order before putting them in.</div>`;
   $('#parsed').innerHTML = h; $('#btnApply').disabled = false;
@@ -307,28 +307,44 @@ function applyParsed(){
 // ---------- screenshot reading (Tesseract, loaded on first use) ----------
 let tessReady = null;
 function loadTess(){ if(!tessReady) tessReady = new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'; s.onload=res; s.onerror=()=>rej(new Error('Could not load the text reader')); document.head.appendChild(s); }); return tessReady; }
-// make screenshots easier to read: 2x scale, grey, dark mode turned to dark-on-light, stronger contrast
-async function prepImage(file){
+// Screenshots are read twice with different image clean-ups; for each item the quantity is
+// taken from whichever reading found one, and flagged when the two readings disagree.
+async function prepImage(file, scale, cut){
   const bmp = await createImageBitmap(file);
-  const sc = Math.min(2, 3000/Math.max(bmp.width,bmp.height)) || 1;
+  const sc = Math.min(scale, 4000/Math.max(bmp.width,bmp.height)) || 1;
   const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width*sc); cv.height = Math.round(bmp.height*sc);
   const cx = cv.getContext('2d'); cx.imageSmoothingQuality = 'high'; cx.drawImage(bmp,0,0,cv.width,cv.height);
   const im = cx.getImageData(0,0,cv.width,cv.height); const d = im.data;
   let sum = 0; for(let i=0;i<d.length;i+=4) sum += 0.299*d[i]+0.587*d[i+1]+0.114*d[i+2];
   const dark = sum/(d.length/4) < 128;
-  for(let i=0;i<d.length;i+=4){ let g = 0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]; if(dark) g = 255-g; g = g<150 ? Math.max(0,(g-40)*1.4) : 255; d[i]=d[i+1]=d[i+2]=g; }
+  for(let i=0;i<d.length;i+=4){ let g = 0.299*d[i]+0.587*d[i+1]+0.114*d[i+2]; if(dark) g = 255-g; g = g<cut ? 0 : 255; d[i]=d[i+1]=d[i+2]=g; }
   cx.putImageData(im,0,0);
   return cv;
 }
+function mergeReadings(a, b){
+  const used = new Set();
+  return a.map(l => {
+    const k = b.findIndex((x,i) => !used.has(i) && x.code === l.code); if(k<0) return l;
+    used.add(k); const o = b[k];
+    if(l.noQty && !o.noQty) return Object.assign({}, l, {qty:o.qty, noQty:false});
+    if(!l.noQty && !o.noQty && l.qty !== o.qty) return Object.assign({}, l, {check:`read as ${l.qty} or ${o.qty}`});
+    return l;
+  });
+}
 async function ocrFiles(files){
-  $('#ocrMsg').textContent = 'Reading screenshot… (first time takes ~10 s)';
+  $('#ocrMsg').textContent = 'Reading screenshot… (first time takes ~15 s)';
   try{
     await loadTess();
-    let text = '';
-    for(const f of files){ const img = await prepImage(f); const r = await Tesseract.recognize(img, 'eng'); text += '\n' + r.data.text; }
-    $('#paste').value = ($('#paste').value + '\n' + text).trim();
-    $('#ocrMsg').textContent = 'Text read from the screenshot is shown above – check it, then press Read order.';
-    parsedLines = parseOrder($('#paste').value); showParsed();
+    let textA = '', lines = [];
+    for(const f of files){
+      const ra = await Tesseract.recognize(await prepImage(f, 1, 128), 'eng');
+      const rb = await Tesseract.recognize(await prepImage(f, 1.5, 110), 'eng');
+      textA += '\n' + ra.data.text;
+      lines = lines.concat(mergeReadings(parseOrder(ra.data.text), parseOrder(rb.data.text)));
+    }
+    $('#paste').value = ($('#paste').value + '\n' + textA).trim();
+    $('#ocrMsg').textContent = 'Read from the screenshot – check every quantity against the order before putting it into the week.';
+    parsedLines = lines; showParsed();
   }catch(e){ $('#ocrMsg').textContent = 'Could not read the screenshot: ' + e.message + '. Type or paste the order instead.'; }
 }
 

@@ -35,7 +35,9 @@ th{font-size:12px;color:var(--muted);font-weight:600}
 .neg{color:var(--red)}
 .muted{color:var(--muted);font-size:12px}
 .pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:#eef2f8}
-.pill.Draft{background:#eef2f8}.pill.Sent{background:#fff4d6}.pill.Paid{background:#dff3e4;color:var(--green)}
+.pill.Unsent{background:#fde8e6;color:var(--red)}.pill.Sent{background:#dff3e4;color:var(--green)}.pill.Paid{background:#dff3e4;color:var(--green)}.pill.Unpaid{background:#eef2f8}
+.reminder{background:#fff4d6;border:1px solid #f0d58a;border-radius:10px;padding:10px 14px;margin-bottom:14px}
+.reminder a{color:var(--blue);cursor:pointer;text-decoration:underline;margin-right:10px}
 .warn{background:#fff4d6;border:1px solid #f0d58a;border-radius:6px;padding:8px 10px;margin-top:8px}
 .ok{background:#e8f5ec;border:1px solid #b9e0c4;border-radius:6px;padding:8px 10px;margin-top:8px}
 .totals{display:grid;grid-template-columns:auto auto;gap:4px 18px;justify-content:end;margin-top:10px}
@@ -59,12 +61,13 @@ th{font-size:12px;color:var(--muted);font-weight:600}
 
 <!-- ================= WEEK ================= -->
 <section id="tab-week">
+  <div id="reminder"></div>
   <div class="card">
     <div class="row">
       <label>Customer<select id="cust"></select></label>
       <label>Week starting (Monday)<input type="date" id="week"></label>
       <label>Invoice no.<input id="invno" style="width:150px"></label>
-      <span class="pill" id="status">Draft</span>
+      <span class="pill" id="status">Unsent</span> <span class="pill" id="paid">Unpaid</span>
       <span class="muted" id="saved"></span>
     </div>
   </div>
@@ -72,11 +75,13 @@ th{font-size:12px;color:var(--muted);font-weight:600}
   <div class="card">
     <h2>Add a day's order</h2>
     <div class="row">
-      <label>Order date<select id="orderDay"></select></label>
-      <span class="muted">Paste the order text, or drop screenshots of the order (text is read on this device).</span>
+      <button class="btn pri" id="btnUpload">Upload order image</button>
+      <label>Order date<input type="date" id="orderDay"></label>
+      <span class="muted" id="orderDayInfo"></span>
     </div>
+    <p class="muted" style="margin:8px 0 0">Upload a screenshot of the order (or paste the order text below). The order date starts as today – change it if the order is from another day; it goes into that day's week.</p>
     <div style="margin-top:10px"><textarea id="paste" placeholder="10 x Avocado Sushi Roll&#10;9 x Cooked Tuna Sushi Roll&#10;4 x Cucumber Sushi Roll&#10;..."></textarea></div>
-    <div class="drop" id="drop" style="margin-top:8px">Drop or tap to choose order screenshots (PNG/JPG)<input type="file" id="file" accept="image/*" multiple class="hide"></div>
+    <div class="drop" id="drop" style="margin-top:8px">…or drop order screenshots here (PNG/JPG)<input type="file" id="file" accept="image/*" multiple class="hide"></div>
     <div id="ocrMsg" class="muted" style="margin-top:6px"></div>
     <div id="parsed" style="margin-top:10px"></div>
     <div class="row" style="margin-top:10px">
@@ -94,13 +99,14 @@ th{font-size:12px;color:var(--muted);font-weight:600}
       <label style="flex:1;min-width:220px">Note on invoice (optional)<input id="note" placeholder="e.g. Thank you!"></label>
     </div>
     <div class="row" style="margin-top:14px">
-      <button class="btn pri" id="btnPdf">Download PDF</button>
-      <button class="btn pri" id="btnEmail">Email invoice</button>
+      <button class="btn pri" id="btnEmail">Send invoice by email</button>
+      <button class="btn" id="btnPdf">Download PDF</button>
       <button class="btn" id="btnPreview">Preview PDF</button>
       <button class="btn" id="btnSent">Mark as sent</button>
       <button class="btn" id="btnPaid">Mark as paid</button>
       <button class="btn danger" id="btnClear">Clear week</button>
     </div>
+    <p class="muted" style="margin:8px 0 0">Invoices are never sent automatically. When the week is finished, press <b>Send invoice by email</b>; it is then marked Sent.</p>
     <div id="emailMsg"></div>
   </div>
 </section>
@@ -110,7 +116,8 @@ th{font-size:12px;color:var(--muted);font-weight:600}
   <div class="card">
     <div class="row" style="justify-content:space-between">
       <h2 style="margin:0">Invoices</h2>
-      <label>Customer<select id="listCust"><option value="">All</option></select></label>
+      <div class="row"><label>Show<select id="listShow"><option value="">All</option><option value="unsent">Unsent only</option><option value="unpaid">Unpaid only</option></select></label>
+      <label>Customer<select id="listCust"><option value="">All</option></select></label></div>
     </div>
     <div style="overflow-x:auto;margin-top:10px"><table id="invList"></table></div>
     <div class="totals" id="listTotals"></div>
@@ -154,8 +161,8 @@ const DAYS = ['Mon','Tue','Wed','Thu','Fri'];
 const DEFAULT = {
   seller: { trading:'Sushi & More Leichhardt', entity:'KBMI Holdings Pty Ltd', abn:'81 619 420 969',
     address:'Shop F2 Marketplace, 122-138 Flood St, Leichhardt NSW 2040', email:'', phone:'',
-    bankName:'', bsb:'', acct:'', gstRate:0.10, terms:14 },
-  customers: [ { id:'DOB', name:'Dobroyd School Canteen', attn:'Jason Feliciotto', email:'', prefix:'DOB', price:2.50 } ],
+    bankName:'KBMI Holdings Pty Ltd', bsb:'', acct:'', gstRate:0.10, terms:14 },
+  customers: [ { id:'DOB', name:'Dobroyd School Canteen', attn:'Jason Feliciotto', email:'info@theschoolcanteen.com.au', prefix:'DOB', price:2.50 } ],
   products: [
     { code:'AVO',  name:'Avocado roll',          kw:'avocado roll, avocado sushi, avo' },
     { code:'CT',   name:'Cooked tuna roll',      kw:'cooked tuna, c.t' },
@@ -176,8 +183,16 @@ let cur = null;      // current invoice object
 let parsedLines = [];
 
 function load(){
-  try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.seller) return Object.assign(structuredClone(DEFAULT), s); }catch(e){}
+  try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.seller) return migrate(Object.assign(structuredClone(DEFAULT), s)); }catch(e){}
   return structuredClone(DEFAULT);
+}
+function migrate(st){
+  // old status field -> separate sent / paid flags
+  for(const i of Object.values(st.invoices||{})){
+    if(i.sent === undefined){ i.sent = i.status==='Sent' || i.status==='Paid'; i.paid = i.status==='Paid'; delete i.status; }
+  }
+  const d = (st.customers||[]).find(c=>c.id==='DOB'); if(d && !d.email) d.email = 'info@theschoolcanteen.com.au';
+  return st;
 }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); $('#saved').textContent='Saved'; setTimeout(()=>$('#saved').textContent='',1200);}catch(e){ $('#saved').textContent='Could not save in this browser'; } }
 const $ = s => document.querySelector(s);
@@ -200,7 +215,7 @@ const invNo = (cust, week) => `${cust.prefix || cust.id}-${week.slice(2,4)}${wee
 function getInvoice(custId, week){
   const c = customer(custId); const no = invNo(c, week);
   let inv = S.invoices[no];
-  if(!inv){ inv = { no, cust:c.id, week, qty:{}, status:'Draft', note:'', invDate:addDays(week,4), created:new Date().toISOString() }; }
+  if(!inv){ inv = { no, cust:c.id, week, qty:{}, sent:false, paid:false, note:'', invDate:addDays(week,4), created:new Date().toISOString() }; }
   return inv;
 }
 function totals(inv){
@@ -226,11 +241,28 @@ function openWeek(){
   cur = getInvoice($('#cust').value, week);
   $('#invno').value = cur.no; $('#note').value = cur.note || '';
   $('#weekLabel').textContent = `${ddmm(week)} – ${ddmmyyyy(addDays(week,4))}`;
-  $('#orderDay').innerHTML = DAYS.map((d,k)=>`<option value="${addDays(week,k)}">${d} ${ddmm(addDays(week,k))}</option>`).join('');
-  const today = iso(new Date()); if(today>=week && today<=addDays(week,4)) $('#orderDay').value = today;
-  renderGrid(); renderStatus();
+  renderGrid(); renderStatus(); renderReminder(); if(typeof updateOrderDayInfo==='function' && $('#orderDay').value) updateOrderDayInfo();
 }
-function renderStatus(){ const st = $('#status'); st.textContent = cur.status; st.className = 'pill ' + cur.status; }
+function renderStatus(){
+  const st = $('#status'); st.textContent = cur.sent ? 'Sent' + (cur.sentAt ? ' ' + ddmm(iso(new Date(cur.sentAt))) : '') : 'Unsent'; st.className = 'pill ' + (cur.sent?'Sent':'Unsent');
+  const pd = $('#paid'); pd.textContent = cur.paid ? 'Paid' : 'Unpaid'; pd.className = 'pill ' + (cur.paid?'Paid':'Unpaid');
+  $('#btnSent').textContent = cur.sent ? 'Mark as unsent' : 'Mark as sent';
+  $('#btnPaid').textContent = cur.paid ? 'Mark as unpaid' : 'Mark as paid';
+}
+function dayLabel(d){ const k = (parseIso(d).getDay()+6)%7; return ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'][k] + ' ' + ddmmyyyy(d); }
+function updateOrderDayInfo(){
+  const d = $('#orderDay').value; if(!d){ $('#orderDayInfo').textContent=''; return; }
+  const k = (parseIso(d).getDay()+6)%7;
+  $('#orderDayInfo').innerHTML = k>4 ? '<span class="neg">'+dayLabel(d)+' is a weekend – check the date.</span>' : esc(dayLabel(d)) + (mondayOf(d)!==cur.week ? ' · goes into the week of ' + ddmm(mondayOf(d)) : '');
+}
+function renderReminder(){
+  // finished weeks (Friday has passed) that have orders but were not sent yet
+  const today = iso(new Date());
+  const due = Object.values(S.invoices).filter(i => !i.sent && addDays(i.week,4) < today && totals(i).rolls > 0).sort((a,b)=>a.week.localeCompare(b.week));
+  $('#reminder').innerHTML = due.length ? `<div class="reminder"><b>${due.length} finished week${due.length>1?'s':''} not sent yet:</b> ` + due.map(i=>`<a data-go="${esc(i.no)}">${esc(i.no)} (${ddmm(i.week)})</a>`).join('') + '</div>' : '';
+  $('#reminder').querySelectorAll('[data-go]').forEach(a=>a.onclick=()=>goInvoice(a.dataset.go));
+}
+function goInvoice(no){ const i = S.invoices[no]; $('#cust').value = i.cust; $('#week').value = i.week; tab('week'); }
 function renderGrid(){
   const w = cur.week;
   let h = '<tr><th>Item</th>' + DAYS.map((d,k)=>`<th>${d}<br><span class="muted">${ddmm(addDays(w,k))}</span></th>`).join('') + '<th>Qty</th><th>Amount</th></tr>';
@@ -297,16 +329,19 @@ function showParsed(){
   let h = '<table><tr><th>Qty</th><th>Text in order</th><th>Product</th></tr>';
   parsedLines.forEach((l,i)=>{ h += `<tr><td><input type="number" min="0" style="width:70px" data-i="${i}" class="pq" value="${l.qty}"></td><td>${esc(l.name)}</td><td><select data-i="${i}" class="pp">${opts(l.code)}</select>${l.code?'':' <span class="neg">not recognised</span>'}${l.noQty?' <span class="neg">quantity not read – type it in</span>':''}${l.check?' <span class="neg">check: '+esc(l.check)+'</span>':''}</td></tr>`; });
   const n = parsedLines.reduce((a,l)=>a+(l.code?l.qty:0),0);
-  h += `</table><div class="muted" style="margin-top:6px">${n} rolls for ${esc($('#orderDay').selectedOptions[0]?.textContent||'')}. Check the numbers against the order before putting them in.</div>`;
+  h += `</table><div class="muted" style="margin-top:6px">${n} rolls for ${esc(dayLabel($('#orderDay').value))}. Check the numbers against the order before putting them in.</div>`;
   $('#parsed').innerHTML = h; $('#btnApply').disabled = false;
   $('#parsed').querySelectorAll('.pq').forEach(e=>e.onchange=()=>{ parsedLines[e.dataset.i].qty = Math.max(0,parseInt(e.value||'0',10)||0); });
   $('#parsed').querySelectorAll('.pp').forEach(e=>e.onchange=()=>{ parsedLines[e.dataset.i].code = e.value||null; });
 }
 function applyParsed(){
   const d = $('#orderDay').value; const add = $('#addMode').checked;
+  if(!d){ alert('Choose the order date first.'); return; }
+  const k = (parseIso(d).getDay()+6)%7; if(k>4 && !confirm(dayLabel(d)+' is a weekend. Put the order on this date anyway?')) return;
+  if(mondayOf(d) !== cur.week){ $('#week').value = mondayOf(d); openWeek(); }
   if(!add) for(const p of S.products){ if(cur.qty[p.code]) delete cur.qty[p.code][d]; }
   for(const l of parsedLines){ if(!l.code || !l.qty) continue; cur.qty[l.code] = cur.qty[l.code]||{}; cur.qty[l.code][d] = (cur.qty[l.code][d]||0) + l.qty; }
-  commit(); renderGrid(); parsedLines = []; $('#parsed').innerHTML = `<div class="ok">Order for ${esc($('#orderDay').selectedOptions[0].textContent)} added.</div>`; $('#btnApply').disabled = true; $('#paste').value='';
+  commit(); renderGrid(); parsedLines = []; $('#parsed').innerHTML = `<div class="ok">Order for ${esc(dayLabel(d))} added to ${esc(cur.no)}.</div>`; $('#btnApply').disabled = true; $('#paste').value='';
 }
 
 // ---------- screenshot reading (Tesseract, loaded on first use) ----------
@@ -337,6 +372,7 @@ function mergeReadings(a, b){
   });
 }
 async function ocrFiles(files){
+  $('#orderDay').value = iso(new Date()); updateOrderDayInfo();
   $('#ocrMsg').textContent = 'Reading screenshot… (first time takes ~15 s)';
   try{
     await loadTess();
@@ -424,34 +460,38 @@ async function emailInvoice(){
   const body = `Hi ${c.attn ? c.attn.split(' ')[0] : ''},\n\nPlease find attached tax invoice ${cur.no} for the sushi roll orders for the week ${ddmm(cur.week)} – ${ddmmyyyy(addDays(cur.week,4))}.\n\nTotal: ${money(t.total)} (incl. GST ${money(t.gst)})\nDue: ${ddmmyyyy(addDays(cur.invDate, Number(S.seller.terms)||0))}\n` + (S.seller.bsb ? `\nBSB ${S.seller.bsb}, Account ${S.seller.acct}${S.seller.bankName?' ('+S.seller.bankName+')':''}\nReference: ${cur.no}\n` : '') + `\nThank you,\n${S.seller.trading}`;
   const blob = buildPdf(cur).output('blob'); const file = new File([blob], fileName(cur), {type:'application/pdf'});
   if(navigator.canShare && navigator.canShare({files:[file]})){
-    try{ await navigator.share({files:[file], title:subject, text:body}); markSent(); $('#emailMsg').innerHTML = '<div class="ok">Shared. If you chose Mail, the PDF is attached – add the recipient ('+esc(c.email||'customer email')+') and send.</div>'; return; }
+    try{ await navigator.share({files:[file], title:subject, text:body}); setSent(true); $('#emailMsg').innerHTML = '<div class="ok">Shared and marked as Sent. If you chose Mail, the PDF is attached – put '+esc(c.email||'the customer email')+' in To and send. If it did not go out, press Mark as unsent.</div>'; return; }
     catch(e){ if(e.name==='AbortError') return; }
   }
   // fallback: download the PDF, then open the mail app with everything filled in
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fileName(cur); a.click();
   setTimeout(()=>{ location.href = `mailto:${encodeURIComponent(c.email||'')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`; }, 400);
-  $('#emailMsg').innerHTML = `<div class="warn">The PDF (${esc(fileName(cur))}) was downloaded and your mail app opened with the email filled in. Attach the downloaded PDF, then send. <button class="btn" id="btnMarkSent2">Mark as sent</button></div>`;
-  $('#btnMarkSent2').onclick = markSent;
+  $('#emailMsg').innerHTML = `<div class="warn">The PDF (${esc(fileName(cur))}) was downloaded and your mail app opened, addressed to ${esc(c.email||'(no email set)')}. Attach the downloaded PDF and send, then press <button class="btn" id="btnMarkSent2">Mark as sent</button></div>`;
+  $('#btnMarkSent2').onclick = () => { setSent(true); $('#emailMsg').innerHTML = '<div class="ok">Marked as sent.</div>'; };
 }
-function markSent(){ cur.status = 'Sent'; cur.sentAt = new Date().toISOString(); commit(); renderStatus(); }
+function setSent(v){ cur.sent = v; cur.sentAt = v ? new Date().toISOString() : null; cur.sentTo = v ? customer(cur.cust).email : null; commit(); renderStatus(); renderReminder(); }
+function setPaid(v){ cur.paid = v; cur.paidAt = v ? new Date().toISOString() : null; commit(); renderStatus(); }
 
 // ---------- list ----------
 function renderList(){
   const f = $('#listCust').value;
-  const invs = Object.values(S.invoices).filter(i=>!f || i.cust===f).sort((a,b)=>b.week.localeCompare(a.week));
-  let h = '<tr><th>Invoice</th><th>Customer</th><th>Week</th><th>Rolls</th><th>Total</th><th>GST</th><th>Status</th><th></th></tr>';
-  let sum = 0, unpaid = 0;
+  const show = $('#listShow').value;
+  const invs = Object.values(S.invoices).filter(i=>(!f || i.cust===f) && (show!=='unsent' || !i.sent) && (show!=='unpaid' || !i.paid)).sort((a,b)=>b.week.localeCompare(a.week));
+  let h = '<tr><th>Invoice</th><th>Customer</th><th>Week</th><th>Rolls</th><th>Total</th><th>GST</th><th>Sent</th><th>Paid</th><th></th></tr>';
+  let sum = 0, unpaid = 0, unsent = 0;
   for(const i of invs){
-    const t = totals(i); sum += t.total; if(i.status!=='Paid') unpaid += t.total;
+    const t = totals(i); sum += t.total; if(!i.paid) unpaid += t.total; if(!i.sent) unsent++;
     h += `<tr><td>${esc(i.no)}</td><td>${esc(customer(i.cust).name)}</td><td>${ddmm(i.week)} – ${ddmmyyyy(addDays(i.week,4))}</td><td class="num">${t.rolls}</td><td class="num">${money(t.total)}</td><td class="num">${money(t.gst)}</td>
-      <td><select data-no="${esc(i.no)}" class="st">${['Draft','Sent','Paid'].map(s=>`<option ${s===i.status?'selected':''}>${s}</option>`).join('')}</select></td>
+      <td><button class="btn pill ${i.sent?'Sent':'Unsent'}" data-sent="${esc(i.no)}" title="Click to change">${i.sent?'Sent'+(i.sentAt?' '+ddmm(iso(new Date(i.sentAt))):''):'Unsent'}</button></td>
+      <td><button class="btn pill ${i.paid?'Paid':'Unpaid'}" data-paid="${esc(i.no)}" title="Click to change">${i.paid?'Paid':'Unpaid'}</button></td>
       <td><button class="btn" data-open="${esc(i.no)}">Open</button> <button class="btn" data-pdf="${esc(i.no)}">PDF</button></td></tr>`;
   }
-  if(!invs.length) h += '<tr><td colspan="8" class="muted">No invoices yet.</td></tr>';
+  if(!invs.length) h += '<tr><td colspan="9" class="muted">No invoices here.</td></tr>';
   $('#invList').innerHTML = h;
-  $('#listTotals').innerHTML = `<span>Total invoiced</span><span class="num">${money(sum)}</span><span class="big">Not yet paid</span><span class="num big">${money(unpaid)}</span>`;
-  $('#invList').querySelectorAll('.st').forEach(e=>e.onchange=()=>{ S.invoices[e.dataset.no].status = e.value; save(); renderList(); });
-  $('#invList').querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{ const i = S.invoices[b.dataset.open]; $('#cust').value = i.cust; $('#week').value = i.week; openWeek(); tab('week'); });
+  $('#listTotals').innerHTML = `<span>Total invoiced</span><span class="num">${money(sum)}</span><span>Not sent yet</span><span class="num">${unsent}</span><span class="big">Not yet paid</span><span class="num big">${money(unpaid)}</span>`;
+  $('#invList').querySelectorAll('[data-sent]').forEach(b=>b.onclick=()=>{ const i=S.invoices[b.dataset.sent]; i.sent=!i.sent; i.sentAt=i.sent?new Date().toISOString():null; save(); renderList(); });
+  $('#invList').querySelectorAll('[data-paid]').forEach(b=>b.onclick=()=>{ const i=S.invoices[b.dataset.paid]; i.paid=!i.paid; i.paidAt=i.paid?new Date().toISOString():null; save(); renderList(); });
+  $('#invList').querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>goInvoice(b.dataset.open));
   $('#invList').querySelectorAll('[data-pdf]').forEach(b=>b.onclick=()=>buildPdf(S.invoices[b.dataset.pdf]).save(fileName(S.invoices[b.dataset.pdf])));
 }
 
@@ -487,8 +527,11 @@ document.addEventListener('paste', e => { if(document.activeElement===$('#paste'
 $('#btnPdf').onclick = () => { if(guard()) buildPdf(cur).save(fileName(cur)); };
 $('#btnPreview').onclick = () => { if(guard()) window.open(buildPdf(cur).output('bloburl'), '_blank'); };
 $('#btnEmail').onclick = emailInvoice;
-$('#btnSent').onclick = markSent;
-$('#btnPaid').onclick = () => { cur.status='Paid'; cur.paidAt=new Date().toISOString(); commit(); renderStatus(); };
+$('#btnSent').onclick = () => setSent(!cur.sent);
+$('#btnPaid').onclick = () => setPaid(!cur.paid);
+$('#btnUpload').onclick = () => $('#file').click();
+$('#orderDay').onchange = updateOrderDayInfo;
+$('#listShow').onchange = renderList;
 $('#btnClear').onclick = () => { if(confirm(`Remove all quantities for ${cur.no}?`)){ cur.qty = {}; commit(); renderGrid(); } };
 $('#listCust').onchange = renderList;
 $('#btnAddCust').onclick = () => { const id = prompt('Short code for the customer (e.g. LPS):'); if(!id) return; if(S.customers.some(c=>c.id===id)){ alert('Code already used.'); return; } S.customers.push({id, name:id, attn:'', email:'', prefix:id, price:2.5}); save(); fillCustomerSelects(); renderSettings(); };
@@ -501,7 +544,7 @@ $('#importFile').onchange = async e => {
     if(d.seller) S.seller = Object.assign({}, S.seller, d.seller);
     if(d.customers) for(const c of d.customers){ const k = S.customers.findIndex(x=>x.id===c.id); if(k>=0) S.customers[k] = Object.assign(S.customers[k], c); else S.customers.push(c); }
     if(d.products) S.products = d.products;
-    Object.assign(S.invoices, d.invoices); save(); fillCustomerSelects(); renderSettings();
+    Object.assign(S.invoices, d.invoices); migrate(S); save(); fillCustomerSelects(); renderSettings();
     $('#importMsg').innerHTML = `<div class="ok">Imported ${n} invoices.</div>`;
   }catch(err){ $('#importMsg').innerHTML = `<div class="warn">Could not import: ${esc(err.message)}</div>`; }
   e.target.value='';
@@ -509,7 +552,9 @@ $('#importFile').onchange = async e => {
 
 fillCustomerSelects();
 $('#week').value = mondayOf(iso(new Date()));
+$('#orderDay').value = iso(new Date());
 openWeek();
+updateOrderDayInfo();
 </script>
 </body>
 </html>

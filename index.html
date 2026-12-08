@@ -162,7 +162,7 @@ const DEFAULT = {
   seller: { trading:'Sushi & More Leichhardt', entity:'KBMI Holdings Pty Ltd', abn:'81 619 420 969',
     address:'Shop F2 Marketplace, 122-138 Flood St, Leichhardt NSW 2040', email:'', phone:'',
     bankName:'KBMI Holdings Pty Ltd', bsb:'', acct:'', gstRate:0.10, terms:14 },
-  customers: [ { id:'DOB', name:'Dobroyd School Canteen', attn:'Jason Feliciotto', email:'info@theschoolcanteen.com.au', prefix:'DOB', price:2.50 } ],
+  customers: [ { id:'DOB', name:'Dobroyd School Canteen', attn:'Jason Feliciotto', email:'akirasushi.office@gmail.com', prefix:'DOB', price:2.50 } ],
   products: [
     { code:'AVO',  name:'Avocado roll',          kw:'avocado roll, avocado sushi, avo' },
     { code:'CT',   name:'Cooked tuna roll',      kw:'cooked tuna, c.t' },
@@ -191,7 +191,7 @@ function migrate(st){
   for(const i of Object.values(st.invoices||{})){
     if(i.sent === undefined){ i.sent = i.status==='Sent' || i.status==='Paid'; i.paid = i.status==='Paid'; delete i.status; }
   }
-  const d = (st.customers||[]).find(c=>c.id==='DOB'); if(d && !d.email) d.email = 'info@theschoolcanteen.com.au';
+  const d = (st.customers||[]).find(c=>c.id==='DOB'); if(d && !d.email) d.email = 'akirasushi.office@gmail.com';
   return st;
 }
 function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); $('#saved').textContent='Saved'; setTimeout(()=>$('#saved').textContent='',1200);}catch(e){ $('#saved').textContent='Could not save in this browser'; } }

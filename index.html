@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>School Order Invoices</title>
+<script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+<style>
+:root{--navy:#1F3864;--blue:#2f6fd6;--bg:#f5f7fa;--line:#dfe3ea;--muted:#6b7280;--red:#c0392b;--green:#1e8e3e}
+*{box-sizing:border-box}
+body{margin:0;font-family:Aptos,"Segoe UI",system-ui,-apple-system,Arial,sans-serif;background:var(--bg);color:#1f2937;font-size:14px}
+header{background:var(--navy);color:#fff;padding:12px 18px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:600}
+nav{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+nav button{background:transparent;border:0;color:#cfd8ea;padding:7px 12px;border-radius:6px;cursor:pointer;font:inherit}
+nav button.on{background:rgba(255,255,255,.15);color:#fff}
+main{max-width:1100px;margin:0 auto;padding:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:14px}
+.card h2{font-size:15px;margin:0 0 12px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
+label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+input,select,textarea{font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:#fff;color:#111}
+textarea{width:100%;min-height:120px;resize:vertical}
+button.btn{font:inherit;padding:8px 14px;border-radius:6px;border:1px solid var(--line);background:#fff;cursor:pointer}
+button.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+button.danger{color:var(--red)}
+button:disabled{opacity:.5;cursor:default}
+table{border-collapse:collapse;width:100%}
+th,td{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left}
+th{font-size:12px;color:var(--muted);font-weight:600}
+.grid td input{width:64px;text-align:left}
+.grid .tot{font-weight:600}
+.num{text-align:left;font-variant-numeric:tabular-nums}
+.neg{color:var(--red)}
+.muted{color:var(--muted);font-size:12px}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;background:#eef2f8}
+.pill.Draft{background:#eef2f8}.pill.Sent{background:#fff4d6}.pill.Paid{background:#dff3e4;color:var(--green)}
+.warn{background:#fff4d6;border:1px solid #f0d58a;border-radius:6px;padding:8px 10px;margin-top:8px}
+.ok{background:#e8f5ec;border:1px solid #b9e0c4;border-radius:6px;padding:8px 10px;margin-top:8px}
+.totals{display:grid;grid-template-columns:auto auto;gap:4px 18px;justify-content:end;margin-top:10px}
+.totals .big{font-weight:700;font-size:16px}
+.hide{display:none}
+.drop{border:2px dashed var(--line);border-radius:8px;padding:14px;text-align:left;color:var(--muted);cursor:pointer}
+.drop.over{border-color:var(--blue);background:#f0f5ff}
+@media (max-width:700px){main{padding:10px}.grid td input{width:48px}th,td{padding:5px 4px}}
+</style>
+</head>
+<body>
+<header>
+  <h1>School Order Invoices</h1>
+  <nav>
+    <button data-tab="week" class="on">Week</button>
+    <button data-tab="list">Invoices</button>
+    <button data-tab="settings">Settings</button>
+  </nav>
+</header>
+<main>
+
+<!-- ================= WEEK ================= -->
+<section id="tab-week">
+  <div class="card">
+    <div class="row">
+      <label>Customer<select id="cust"></select></label>
+      <label>Week starting (Monday)<input type="date" id="week"></label>
+      <label>Invoice no.<input id="invno" style="width:150px"></label>
+      <span class="pill" id="status">Draft</span>
+      <span class="muted" id="saved"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Add a day's order</h2>
+    <div class="row">
+      <label>Order date<select id="orderDay"></select></label>
+      <span class="muted">Paste the order text, or drop screenshots of the order (text is read on this device).</span>
+    </div>
+    <div style="margin-top:10px"><textarea id="paste" placeholder="10 x Avocado Sushi Roll&#10;9 x Cooked Tuna Sushi Roll&#10;4 x Cucumber Sushi Roll&#10;..."></textarea></div>
+    <div class="drop" id="drop" style="margin-top:8px">Drop or tap to choose order screenshots (PNG/JPG)<input type="file" id="file" accept="image/*" multiple class="hide"></div>
+    <div id="ocrMsg" class="muted" style="margin-top:6px"></div>
+    <div id="parsed" style="margin-top:10px"></div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn" id="btnParse">Read order</button>
+      <button class="btn pri" id="btnApply" disabled>Put into week</button>
+      <label class="muted" style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="addMode"> Add to the day's existing quantities instead of replacing</label>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Week orders <span class="muted" id="weekLabel"></span></h2>
+    <div style="overflow-x:auto"><table class="grid" id="grid"></table></div>
+    <div class="totals" id="totals"></div>
+    <div class="row" style="margin-top:14px">
+      <label style="flex:1;min-width:220px">Note on invoice (optional)<input id="note" placeholder="e.g. Thank you!"></label>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button class="btn pri" id="btnPdf">Download PDF</button>
+      <button class="btn pri" id="btnEmail">Email invoice</button>
+      <button class="btn" id="btnPreview">Preview PDF</button>
+      <button class="btn" id="btnSent">Mark as sent</button>
+      <button class="btn" id="btnPaid">Mark as paid</button>
+      <button class="btn danger" id="btnClear">Clear week</button>
+    </div>
+    <div id="emailMsg"></div>
+  </div>
+</section>
+
+<!-- ================= LIST ================= -->
+<section id="tab-list" class="hide">
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <h2 style="margin:0">Invoices</h2>
+      <label>Customer<select id="listCust"><option value="">All</option></select></label>
+    </div>
+    <div style="overflow-x:auto;margin-top:10px"><table id="invList"></table></div>
+    <div class="totals" id="listTotals"></div>
+  </div>
+</section>
+
+<!-- ================= SETTINGS ================= -->
+<section id="tab-settings" class="hide">
+  <div class="card">
+    <h2>Seller (shown on every invoice)</h2>
+    <div class="row" id="sellerForm"></div>
+    <p class="muted">These details stay in this browser only (they are not stored on GitHub). Use Backup below to move them to another device.</p>
+  </div>
+  <div class="card">
+    <h2>Customers</h2>
+    <div style="overflow-x:auto"><table id="custTable"></table></div>
+    <button class="btn" id="btnAddCust" style="margin-top:8px">Add customer</button>
+  </div>
+  <div class="card">
+    <h2>Products</h2>
+    <p class="muted">Keywords decide which product a line in a pasted order belongs to. Separate keywords with commas; all words in one keyword must appear, e.g. "tuna avocado" matches "Tuna &amp; Avocado Sushi Roll".</p>
+    <div style="overflow-x:auto"><table id="prodTable"></table></div>
+    <button class="btn" id="btnAddProd" style="margin-top:8px">Add product</button>
+  </div>
+  <div class="card">
+    <h2>Backup</h2>
+    <div class="row">
+      <button class="btn" id="btnExport">Download backup (.json)</button>
+      <label class="btn" style="flex-direction:row;color:#111;cursor:pointer">Restore / import backup<input type="file" id="importFile" accept=".json,application/json" class="hide"></label>
+    </div>
+    <p class="muted">Importing merges invoices by invoice number and replaces settings with the file's settings.</p>
+    <div id="importMsg"></div>
+  </div>
+</section>
+</main>
+
+<script>
+'use strict';
+const KEY = 'school-invoices-v1';
+const DAYS = ['Mon','Tue','Wed','Thu','Fri'];
+const DEFAULT = {
+  seller: { trading:'Sushi & More Leichhardt', entity:'KBMI Holdings Pty Ltd', abn:'81 619 420 969',
+    address:'Shop F2 Marketplace, 122-138 Flood St, Leichhardt NSW 2040', email:'', phone:'',
+    bankName:'', bsb:'', acct:'', gstRate:0.10, terms:14 },
+  customers: [ { id:'DOB', name:'Dobroyd School Canteen', attn:'Jason Feliciotto', email:'', prefix:'DOB', price:2.50 } ],
+  products: [
+    { code:'AVO',  name:'Avocado roll',          kw:'avocado roll, avocado sushi, avo' },
+    { code:'CT',   name:'Cooked tuna roll',      kw:'cooked tuna, c.t' },
+    { code:'CUC',  name:'Cucumber roll',         kw:'cucumber, cucu' },
+    { code:'CHI',  name:'Teriyaki chicken roll', kw:'chicken, teriyaki' },
+    { code:'TA',   name:'Tuna avocado roll',     kw:'tuna avocado, tuna avo, tuna & avocado, t.a' },
+    { code:'VEG',  name:'Vegetable roll',        kw:'veggie, vegetable, veg' },
+    { code:'TOFU', name:'Tofu roll',             kw:'tofu' },
+    { code:'MIX',  name:'Mixed roll',            kw:'mix' },
+  ],
+  invoices: {}
+};
+// product matching order: specific before general (tuna avocado before avocado / cooked tuna)
+const MATCH_ORDER = ['TA','CT','CHI','TOFU','VEG','CUC','AVO','MIX'];
+
+let S = load();
+let cur = null;      // current invoice object
+let parsedLines = [];
+
+function load(){
+  try{ const s = JSON.parse(localStorage.getItem(KEY)); if(s && s.seller) return Object.assign(structuredClone(DEFAULT), s); }catch(e){}
+  return structuredClone(DEFAULT);
+}
+function save(){ try{ localStorage.setItem(KEY, JSON.stringify(S)); $('#saved').textContent='Saved'; setTimeout(()=>$('#saved').textContent='',1200);}catch(e){ $('#saved').textContent='Could not save in this browser'; } }
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const money = v => (v<0?'-':'') + '$' + Math.abs(v).toLocaleString('en-AU',{minimumFractionDigits:2,maximumFractionDigits:2});
+const r2 = v => Math.round(v*100+Number.EPSILON*100)/100;
+
+// ---------- dates (local, no timezone drift) ----------
+const pad = n => String(n).padStart(2,'0');
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const parseIso = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+const addDays = (s,n) => { const d = parseIso(s); d.setDate(d.getDate()+n); return iso(d); };
+const ddmm = s => { const d = parseIso(s); return `${pad(d.getDate())}/${pad(d.getMonth()+1)}`; };
+const ddmmyyyy = s => { const d = parseIso(s); return `${pad(d.getDate())}/${pad(d.getMonth()+1)}/${d.getFullYear()}`; };
+function mondayOf(s){ const d = parseIso(s); const k = (d.getDay()+6)%7; d.setDate(d.getDate()-k); return iso(d); }
+const customer = id => S.customers.find(c => c.id === id) || S.customers[0];
+const invNo = (cust, week) => `${cust.prefix || cust.id}-${week.slice(2,4)}${week.slice(5,7)}${week.slice(8,10)}`;
+
+// ---------- invoice model ----------
+function getInvoice(custId, week){
+  const c = customer(custId); const no = invNo(c, week);
+  let inv = S.invoices[no];
+  if(!inv){ inv = { no, cust:c.id, week, qty:{}, status:'Draft', note:'', invDate:addDays(week,4), created:new Date().toISOString() }; }
+  return inv;
+}
+function totals(inv){
+  const c = customer(inv.cust); const price = Number(c.price)||0; const rate = Number(S.seller.gstRate)||0;
+  let rolls = 0; const byDay = DAYS.map(()=>0); const byProd = {};
+  for(const p of S.products){
+    const row = inv.qty[p.code] || {};
+    let n = 0; DAYS.forEach((_,k)=>{ const q = Number(row[addDays(inv.week,k)])||0; n+=q; byDay[k]+=q; });
+    byProd[p.code] = n; rolls += n;
+  }
+  const total = r2(rolls*price); const gst = r2(total*rate/(1+rate));
+  return { rolls, byDay, byProd, price, total, gst, ex: r2(total-gst) };
+}
+
+// ---------- UI: week ----------
+function fillCustomerSelects(){
+  $('#cust').innerHTML = S.customers.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+  $('#listCust').innerHTML = '<option value="">All</option>' + S.customers.map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join('');
+}
+function openWeek(){
+  const week = mondayOf($('#week').value || iso(new Date()));
+  $('#week').value = week;
+  cur = getInvoice($('#cust').value, week);
+  $('#invno').value = cur.no; $('#note').value = cur.note || '';
+  $('#weekLabel').textContent = `${ddmm(week)} – ${ddmmyyyy(addDays(week,4))}`;
+  $('#orderDay').innerHTML = DAYS.map((d,k)=>`<option value="${addDays(week,k)}">${d} ${ddmm(addDays(week,k))}</option>`).join('');
+  const today = iso(new Date()); if(today>=week && today<=addDays(week,4)) $('#orderDay').value = today;
+  renderGrid(); renderStatus();
+}
+function renderStatus(){ const st = $('#status'); st.textContent = cur.status; st.className = 'pill ' + cur.status; }
+function renderGrid(){
+  const w = cur.week;
+  let h = '<tr><th>Item</th>' + DAYS.map((d,k)=>`<th>${d}<br><span class="muted">${ddmm(addDays(w,k))}</span></th>`).join('') + '<th>Qty</th><th>Amount</th></tr>';
+  const t = totals(cur);
+  for(const p of S.products){
+    const row = cur.qty[p.code] || {};
+    h += `<tr><td>${esc(p.name)}</td>` + DAYS.map((_,k)=>{ const d = addDays(w,k); const v = row[d]||''; return `<td><input type="number" min="0" inputmode="numeric" data-p="${esc(p.code)}" data-d="${d}" value="${v}"></td>`; }).join('')
+      + `<td class="num tot">${t.byProd[p.code]||''}</td><td class="num">${t.byProd[p.code]?money(t.byProd[p.code]*t.price):''}</td></tr>`;
+  }
+  h += `<tr><td class="tot">Rolls per day</td>` + t.byDay.map(v=>`<td class="num tot">${v||'–'}</td>`).join('') + `<td class="num tot">${t.rolls}</td><td class="num tot">${money(t.total)}</td></tr>`;
+  $('#grid').innerHTML = h;
+  $('#totals').innerHTML = `<span>Unit price (incl. GST)</span><span class="num">${money(t.price)}</span><span>Total ex GST</span><span class="num">${money(t.ex)}</span><span>GST</span><span class="num">${money(t.gst)}</span><span class="big">Total incl. GST</span><span class="num big">${money(t.total)}</span>`;
+  $('#grid').querySelectorAll('input').forEach(inp => inp.addEventListener('change', e => {
+    const {p,d} = e.target.dataset; const v = Math.max(0, parseInt(e.target.value||'0',10)||0);
+    cur.qty[p] = cur.qty[p] || {}; if(v) cur.qty[p][d] = v; else delete cur.qty[p][d];
+    commit(); renderGrid();
+  }));
+}
+function commit(){ cur.note = $('#note').value; cur.updated = new Date().toISOString(); S.invoices[cur.no] = cur; save(); }
+
+// ---------- order parsing ----------
+function matchProduct(name){
+  const n = ' ' + name.toLowerCase().replace(/&/g,' ').replace(/\s+/g,' ') + ' ';
+  const ordered = [...S.products].sort((a,b)=>{ const ia = MATCH_ORDER.indexOf(a.code), ib = MATCH_ORDER.indexOf(b.code); return (ia<0?99:ia)-(ib<0?99:ib); });
+  for(const p of ordered){
+    for(const kw of String(p.kw||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean)){
+      const words = kw.replace(/&/g,' ').split(/\s+/).filter(Boolean);
+      if(words.every(w => w.length<=3 && !w.includes('.') ? new RegExp('\\b'+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b').test(n) : n.includes(w))) return p.code;
+    }
+  }
+  return null;
+}
+function parseOrder(text){
+  // join wrapped lines, then split on every "<number> x"
+  const flat = text.replace(/[×✕]/g,'x').replace(/\r/g,'').replace(/\n+/g,' ').replace(/\s+/g,' ');
+  const re = /(\d{1,3})\s*[xX]\s+(.+?)(?=\s\d{1,3}\s*[xX]\s|$)/g;
+  const out = []; let m;
+  while((m = re.exec(flat))){ const name = m[2].trim().replace(/[|;,.]+$/,''); out.push({ qty:parseInt(m[1],10), name, code:matchProduct(name) }); }
+  return out;
+}
+function showParsed(){
+  if(!parsedLines.length){ $('#parsed').innerHTML = '<div class="warn">No lines like "10 x Avocado Sushi Roll" were found. Check the text above.</div>'; $('#btnApply').disabled = true; return; }
+  const opts = code => '<option value="">— skip —</option>' + S.products.map(p=>`<option value="${esc(p.code)}" ${p.code===code?'selected':''}>${esc(p.name)}</option>`).join('');
+  let h = '<table><tr><th>Qty</th><th>Text in order</th><th>Product</th></tr>';
+  parsedLines.forEach((l,i)=>{ h += `<tr><td><input type="number" min="0" style="width:70px" data-i="${i}" class="pq" value="${l.qty}"></td><td>${esc(l.name)}</td><td><select data-i="${i}" class="pp">${opts(l.code)}</select>${l.code?'':' <span class="neg">not recognised</span>'}</td></tr>`; });
+  const n = parsedLines.reduce((a,l)=>a+(l.code?l.qty:0),0);
+  h += `</table><div class="muted" style="margin-top:6px">${n} rolls for ${esc($('#orderDay').selectedOptions[0]?.textContent||'')}. Check the numbers against the order before putting them in.</div>`;
+  $('#parsed').innerHTML = h; $('#btnApply').disabled = false;
+  $('#parsed').querySelectorAll('.pq').forEach(e=>e.onchange=()=>{ parsedLines[e.dataset.i].qty = Math.max(0,parseInt(e.value||'0',10)||0); });
+  $('#parsed').querySelectorAll('.pp').forEach(e=>e.onchange=()=>{ parsedLines[e.dataset.i].code = e.value||null; });
+}
+function applyParsed(){
+  const d = $('#orderDay').value; const add = $('#addMode').checked;
+  if(!add) for(const p of S.products){ if(cur.qty[p.code]) delete cur.qty[p.code][d]; }
+  for(const l of parsedLines){ if(!l.code || !l.qty) continue; cur.qty[l.code] = cur.qty[l.code]||{}; cur.qty[l.code][d] = (cur.qty[l.code][d]||0) + l.qty; }
+  commit(); renderGrid(); parsedLines = []; $('#parsed').innerHTML = `<div class="ok">Order for ${esc($('#orderDay').selectedOptions[0].textContent)} added.</div>`; $('#btnApply').disabled = true; $('#paste').value='';
+}
+
+// ---------- screenshot reading (Tesseract, loaded on first use) ----------
+let tessReady = null;
+function loadTess(){ if(!tessReady) tessReady = new Promise((res,rej)=>{ const s=document.createElement('script'); s.src='https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'; s.onload=res; s.onerror=()=>rej(new Error('Could not load the text reader')); document.head.appendChild(s); }); return tessReady; }
+async function ocrFiles(files){
+  $('#ocrMsg').textContent = 'Reading screenshot… (first time takes ~10 s)';
+  try{
+    await loadTess();
+    let text = '';
+    for(const f of files){ const r = await Tesseract.recognize(f, 'eng'); text += '\n' + r.data.text; }
+    $('#paste').value = ($('#paste').value + '\n' + text).trim();
+    $('#ocrMsg').textContent = 'Text read from the screenshot is shown above – check it, then press Read order.';
+    parsedLines = parseOrder($('#paste').value); showParsed();
+  }catch(e){ $('#ocrMsg').textContent = 'Could not read the screenshot: ' + e.message + '. Type or paste the order instead.'; }
+}
+
+// ---------- PDF ----------
+function buildPdf(inv){
+  const { jsPDF } = window.jspdf; const doc = new jsPDF({unit:'mm', format:'a4'});
+  const c = customer(inv.cust); const t = totals(inv); const s = S.seller;
+  const W = 210, x0 = 18, rx = W - x0; let y = 22;
+  doc.setFont('helvetica','bold'); doc.setFontSize(17); doc.text(s.trading||s.entity, x0, y);
+  doc.setTextColor(31,56,100); doc.text('TAX INVOICE', rx, y, {align:'right'}); doc.setTextColor(0);
+  doc.setFont('helvetica','normal'); doc.setFontSize(9.5);
+  [s.entity, s.abn ? 'ABN '+s.abn : '', s.address, [s.phone, s.email].filter(Boolean).join('  ·  ')].filter(Boolean).forEach((l,i)=>doc.text(l, x0, y+5+i*4.3));
+  const meta = [['Invoice No', inv.no], ['Invoice date', ddmmyyyy(inv.invDate||addDays(inv.week,4))], ['Due date', ddmmyyyy(addDays(inv.invDate||addDays(inv.week,4), Number(s.terms)||0))], ['Order week', `${ddmm(inv.week)} – ${ddmmyyyy(addDays(inv.week,4))}`]];
+  meta.forEach(([k,v],i)=>{ doc.setFont('helvetica','bold'); doc.text(k, rx-36, y+5+i*4.3, {align:'right'}); doc.setFont('helvetica','normal'); doc.text(v, rx, y+5+i*4.3, {align:'right'}); });
+  y += 29;
+  doc.setFont('helvetica','bold'); doc.text('Bill to', x0, y); doc.setFont('helvetica','normal');
+  doc.text(c.name, x0, y+4.3); if(c.attn) doc.text('Attn: '+c.attn, x0, y+8.6);
+  y += 15;
+  const days = DAYS.map((_,k)=>addDays(inv.week,k));
+  const body = [];
+  for(const p of S.products){
+    const row = inv.qty[p.code]||{}; const q = days.map(d=>Number(row[d])||0); const n = q.reduce((a,b)=>a+b,0);
+    if(!n) continue;
+    body.push([p.name, ...q.map(v=>v?String(v):''), String(n), money(t.price), money(n*t.price)]);
+  }
+  body.push(['Rolls per day', ...t.byDay.map(v=>v?String(v):'–'), String(t.rolls), '', money(t.total)]);
+  doc.autoTable({
+    startY:y, margin:{left:x0,right:x0}, theme:'plain',
+    head:[['Item', ...days.map((d,k)=>`${DAYS[k]}\n${ddmm(d)}`), 'Qty', 'Unit price', 'Amount']],
+    body,
+    styles:{font:'helvetica', fontSize:9, cellPadding:{top:2.2,bottom:2.2,left:2,right:2}, valign:'middle', halign:'center', lineColor:[191,191,191]},
+    headStyles:{fillColor:[31,56,100], textColor:255, fontStyle:'bold', fontSize:8.5},
+    columnStyles:{0:{halign:'left', cellWidth:52}, 7:{halign:'right'}, 8:{halign:'right'}},
+    didParseCell: d => { if(d.section==='body'){ d.cell.styles.lineWidth = {bottom:0.2}; if(d.row.index===body.length-1){ d.cell.styles.fillColor=[242,242,242]; d.cell.styles.fontStyle='bold'; } } if(d.section==='head' && d.column.index===0) d.cell.styles.halign='left'; },
+  });
+  y = doc.lastAutoTable.finalY + 8;
+  doc.setFontSize(9.5);
+  [['Total ex GST', t.ex], [`GST (${Math.round((Number(s.gstRate)||0)*100)}%)`, t.gst], ['TOTAL incl. GST', t.total]].forEach(([k,v],i)=>{
+    const big = i===2; doc.setFont('helvetica', big?'bold':'normal'); doc.setFontSize(big?11:9.5);
+    doc.text(k, rx-32, y+i*5.3, {align:'right'}); doc.text(money(v), rx, y+i*5.3, {align:'right'});
+  });
+  doc.setLineWidth(0.25); doc.line(rx-25, y+12, rx, y+12);
+  doc.setFont('helvetica','italic'); doc.setFontSize(8.5); doc.setTextColor(89);
+  doc.text(`All prices include GST. ${money(t.price)} per roll, all varieties.`, x0, y);
+  if(inv.note) doc.text(inv.note, x0, y+4.5, {maxWidth:110});
+  doc.setTextColor(0);
+  y += 25;
+  if(s.bsb || s.acct){
+    doc.setFont('helvetica','bold'); doc.setFontSize(9.5); doc.text('Payment details', x0, y);
+    doc.setFont('helvetica','normal');
+    if(s.bankName) doc.text('Account name: ' + s.bankName, x0, y+4.6);
+    doc.text(`BSB: ${s.bsb}     Account: ${s.acct}`, x0, y+9.2);
+    doc.text(`Please use reference ${inv.no} when paying.`, x0, y+13.8);
+    y += 22;
+  }
+  doc.setFont('helvetica','italic'); doc.text('Thank you for your business.', x0, y);
+  doc.setProperties({title:`Tax invoice ${inv.no}`});
+  return doc;
+}
+function guard(){
+  const t = totals(cur);
+  if(!t.rolls){ alert('This week has no orders yet.'); return false; }
+  if(!S.seller.bsb || !S.seller.acct){ if(!confirm('Bank details are empty in Settings, so the invoice will have no payment details. Continue?')) return false; }
+  commit(); return true;
+}
+const fileName = inv => `Invoice_${inv.no}.pdf`;
+
+async function emailInvoice(){
+  if(!guard()) return;
+  const c = customer(cur.cust); const t = totals(cur);
+  const subject = `Tax invoice ${cur.no} – ${S.seller.trading} – week ${ddmm(cur.week)} to ${ddmmyyyy(addDays(cur.week,4))}`;
+  const body = `Hi ${c.attn ? c.attn.split(' ')[0] : ''},\n\nPlease find attached tax invoice ${cur.no} for the sushi roll orders for the week ${ddmm(cur.week)} – ${ddmmyyyy(addDays(cur.week,4))}.\n\nTotal: ${money(t.total)} (incl. GST ${money(t.gst)})\nDue: ${ddmmyyyy(addDays(cur.invDate, Number(S.seller.terms)||0))}\n` + (S.seller.bsb ? `\nBSB ${S.seller.bsb}, Account ${S.seller.acct}${S.seller.bankName?' ('+S.seller.bankName+')':''}\nReference: ${cur.no}\n` : '') + `\nThank you,\n${S.seller.trading}`;
+  const blob = buildPdf(cur).output('blob'); const file = new File([blob], fileName(cur), {type:'application/pdf'});
+  if(navigator.canShare && navigator.canShare({files:[file]})){
+    try{ await navigator.share({files:[file], title:subject, text:body}); markSent(); $('#emailMsg').innerHTML = '<div class="ok">Shared. If you chose Mail, the PDF is attached – add the recipient ('+esc(c.email||'customer email')+') and send.</div>'; return; }
+    catch(e){ if(e.name==='AbortError') return; }
+  }
+  // fallback: download the PDF, then open the mail app with everything filled in
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = fileName(cur); a.click();
+  setTimeout(()=>{ location.href = `mailto:${encodeURIComponent(c.email||'')}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`; }, 400);
+  $('#emailMsg').innerHTML = `<div class="warn">The PDF (${esc(fileName(cur))}) was downloaded and your mail app opened with the email filled in. Attach the downloaded PDF, then send. <button class="btn" id="btnMarkSent2">Mark as sent</button></div>`;
+  $('#btnMarkSent2').onclick = markSent;
+}
+function markSent(){ cur.status = 'Sent'; cur.sentAt = new Date().toISOString(); commit(); renderStatus(); }
+
+// ---------- list ----------
+function renderList(){
+  const f = $('#listCust').value;
+  const invs = Object.values(S.invoices).filter(i=>!f || i.cust===f).sort((a,b)=>b.week.localeCompare(a.week));
+  let h = '<tr><th>Invoice</th><th>Customer</th><th>Week</th><th>Rolls</th><th>Total</th><th>GST</th><th>Status</th><th></th></tr>';
+  let sum = 0, unpaid = 0;
+  for(const i of invs){
+    const t = totals(i); sum += t.total; if(i.status!=='Paid') unpaid += t.total;
+    h += `<tr><td>${esc(i.no)}</td><td>${esc(customer(i.cust).name)}</td><td>${ddmm(i.week)} – ${ddmmyyyy(addDays(i.week,4))}</td><td class="num">${t.rolls}</td><td class="num">${money(t.total)}</td><td class="num">${money(t.gst)}</td>
+      <td><select data-no="${esc(i.no)}" class="st">${['Draft','Sent','Paid'].map(s=>`<option ${s===i.status?'selected':''}>${s}</option>`).join('')}</select></td>
+      <td><button class="btn" data-open="${esc(i.no)}">Open</button> <button class="btn" data-pdf="${esc(i.no)}">PDF</button></td></tr>`;
+  }
+  if(!invs.length) h += '<tr><td colspan="8" class="muted">No invoices yet.</td></tr>';
+  $('#invList').innerHTML = h;
+  $('#listTotals').innerHTML = `<span>Total invoiced</span><span class="num">${money(sum)}</span><span class="big">Not yet paid</span><span class="num big">${money(unpaid)}</span>`;
+  $('#invList').querySelectorAll('.st').forEach(e=>e.onchange=()=>{ S.invoices[e.dataset.no].status = e.value; save(); renderList(); });
+  $('#invList').querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>{ const i = S.invoices[b.dataset.open]; $('#cust').value = i.cust; $('#week').value = i.week; openWeek(); tab('week'); });
+  $('#invList').querySelectorAll('[data-pdf]').forEach(b=>b.onclick=()=>buildPdf(S.invoices[b.dataset.pdf]).save(fileName(S.invoices[b.dataset.pdf])));
+}
+
+// ---------- settings ----------
+const SELLER_FIELDS = [['trading','Trading name'],['entity','Legal entity'],['abn','ABN'],['address','Address',360],['phone','Phone'],['email','Email'],['bankName','Bank account name'],['bsb','BSB'],['acct','Account number'],['gstRate','GST rate (0.10 = 10%)'],['terms','Payment terms (days)']];
+function renderSettings(){
+  $('#sellerForm').innerHTML = SELLER_FIELDS.map(([k,l,w])=>`<label>${l}<input data-s="${k}" value="${esc(S.seller[k])}" ${w?`style="width:${w}px"`:''}></label>`).join('');
+  $('#sellerForm').querySelectorAll('input').forEach(e=>e.onchange=()=>{ const k=e.dataset.s; S.seller[k] = ['gstRate','terms'].includes(k) ? Number(e.value)||0 : e.value.trim(); save(); });
+  const cf = [['id','Code'],['name','Name'],['attn','Attention'],['email','Email'],['prefix','Invoice prefix'],['price','Price per roll']];
+  $('#custTable').innerHTML = '<tr>'+cf.map(f=>`<th>${f[1]}</th>`).join('')+'<th></th></tr>' + S.customers.map((c,i)=>'<tr>'+cf.map(([k])=>`<td><input data-c="${i}" data-k="${k}" value="${esc(c[k])}" style="width:${k==='name'||k==='email'?200:k==='attn'?150:90}px" ${k==='id'&&Object.values(S.invoices).some(v=>v.cust===c.id)?'disabled':''}></td>`).join('')+`<td>${S.customers.length>1?`<button class="btn danger" data-delc="${i}">Remove</button>`:''}</td></tr>`).join('');
+  $('#custTable').querySelectorAll('input').forEach(e=>e.onchange=()=>{ const c = S.customers[e.dataset.c]; c[e.dataset.k] = e.dataset.k==='price' ? Number(e.value)||0 : e.value.trim(); save(); fillCustomerSelects(); });
+  $('#custTable').querySelectorAll('[data-delc]').forEach(b=>b.onclick=()=>{ const c=S.customers[b.dataset.delc]; if(Object.values(S.invoices).some(v=>v.cust===c.id)){ alert('This customer has invoices, so it cannot be removed.'); return; } S.customers.splice(b.dataset.delc,1); save(); fillCustomerSelects(); renderSettings(); });
+  $('#prodTable').innerHTML = '<tr><th>Code</th><th>Name on invoice</th><th>Keywords</th><th></th></tr>' + S.products.map((p,i)=>`<tr><td><input data-p="${i}" data-k="code" value="${esc(p.code)}" style="width:70px"></td><td><input data-p="${i}" data-k="name" value="${esc(p.name)}" style="width:200px"></td><td><input data-p="${i}" data-k="kw" value="${esc(p.kw)}" style="width:300px"></td><td><button class="btn" data-up="${i}">↑</button> <button class="btn danger" data-delp="${i}">Remove</button></td></tr>`).join('');
+  $('#prodTable').querySelectorAll('input').forEach(e=>e.onchange=()=>{ S.products[e.dataset.p][e.dataset.k] = e.value.trim(); save(); });
+  $('#prodTable').querySelectorAll('[data-up]').forEach(b=>b.onclick=()=>{ const i=+b.dataset.up; if(i>0){ [S.products[i-1],S.products[i]]=[S.products[i],S.products[i-1]]; save(); renderSettings(); } });
+  $('#prodTable').querySelectorAll('[data-delp]').forEach(b=>b.onclick=()=>{ if(confirm('Remove this product? Quantities already entered for it will no longer show.')){ S.products.splice(+b.dataset.delp,1); save(); renderSettings(); } });
+}
+
+// ---------- tabs & events ----------
+function tab(name){ document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on', b.dataset.tab===name)); ['week','list','settings'].forEach(t=>$('#tab-'+t).classList.toggle('hide', t!==name)); if(name==='list') renderList(); if(name==='settings') renderSettings(); if(name==='week') openWeek(); }
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>tab(b.dataset.tab));
+$('#cust').onchange = openWeek; $('#week').onchange = openWeek;
+$('#invno').onchange = () => { const v = $('#invno').value.trim(); if(!v || v===cur.no) return; if(S.invoices[v]){ alert('That invoice number already exists.'); $('#invno').value = cur.no; return; } delete S.invoices[cur.no]; cur.no = v; commit(); };
+$('#note').onchange = commit;
+$('#btnParse').onclick = () => { parsedLines = parseOrder($('#paste').value); showParsed(); };
+$('#btnApply').onclick = applyParsed;
+$('#drop').onclick = () => $('#file').click();
+$('#file').onchange = e => { if(e.target.files.length) ocrFiles([...e.target.files]); e.target.value=''; };
+['dragover','dragenter'].forEach(ev=>$('#drop').addEventListener(ev,e=>{e.preventDefault(); $('#drop').classList.add('over');}));
+['dragleave','drop'].forEach(ev=>$('#drop').addEventListener(ev,e=>{e.preventDefault(); $('#drop').classList.remove('over');}));
+$('#drop').addEventListener('drop', e => { const f=[...e.dataTransfer.files].filter(f=>f.type.startsWith('image/')); if(f.length) ocrFiles(f); });
+document.addEventListener('paste', e => { if(document.activeElement===$('#paste')) return; const f=[...(e.clipboardData?.files||[])].filter(f=>f.type.startsWith('image/')); if(f.length && !$('#tab-week').classList.contains('hide')) ocrFiles(f); });
+$('#btnPdf').onclick = () => { if(guard()) buildPdf(cur).save(fileName(cur)); };
+$('#btnPreview').onclick = () => { if(guard()) window.open(buildPdf(cur).output('bloburl'), '_blank'); };
+$('#btnEmail').onclick = emailInvoice;
+$('#btnSent').onclick = markSent;
+$('#btnPaid').onclick = () => { cur.status='Paid'; cur.paidAt=new Date().toISOString(); commit(); renderStatus(); };
+$('#btnClear').onclick = () => { if(confirm(`Remove all quantities for ${cur.no}?`)){ cur.qty = {}; commit(); renderGrid(); } };
+$('#listCust').onchange = renderList;
+$('#btnAddCust').onclick = () => { const id = prompt('Short code for the customer (e.g. LPS):'); if(!id) return; if(S.customers.some(c=>c.id===id)){ alert('Code already used.'); return; } S.customers.push({id, name:id, attn:'', email:'', prefix:id, price:2.5}); save(); fillCustomerSelects(); renderSettings(); };
+$('#btnAddProd').onclick = () => { S.products.push({code:'NEW'+S.products.length, name:'New item', kw:''}); save(); renderSettings(); };
+$('#btnExport').onclick = () => { const a=document.createElement('a'); a.href=URL.createObjectURL(new Blob([JSON.stringify(S,null,1)],{type:'application/json'})); a.download=`school-invoices-backup-${iso(new Date())}.json`; a.click(); };
+$('#importFile').onchange = async e => {
+  const f = e.target.files[0]; if(!f) return;
+  try{ const d = JSON.parse(await f.text()); if(!d.invoices) throw new Error('not a backup file');
+    const n = Object.keys(d.invoices).length;
+    if(d.seller) S.seller = Object.assign({}, S.seller, d.seller);
+    if(d.customers) for(const c of d.customers){ const k = S.customers.findIndex(x=>x.id===c.id); if(k>=0) S.customers[k] = Object.assign(S.customers[k], c); else S.customers.push(c); }
+    if(d.products) S.products = d.products;
+    Object.assign(S.invoices, d.invoices); save(); fillCustomerSelects(); renderSettings();
+    $('#importMsg').innerHTML = `<div class="ok">Imported ${n} invoices.</div>`;
+  }catch(err){ $('#importMsg').innerHTML = `<div class="warn">Could not import: ${esc(err.message)}</div>`; }
+  e.target.value='';
+};
+
+fillCustomerSelects();
+$('#week').value = mondayOf(iso(new Date()));
+openWeek();
+</script>
+</body>
+</html>
